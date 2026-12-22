@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dos meses</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Pantalla previa en negro con botón Inicio */
+    #preIntro {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: grid;
+      place-items: center;
+      z-index: 45;
+      transition: opacity 0.8s ease;
+    }
+    #preIntro.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #gateBtn {
+      background: transparent;
+      color: rgba(235, 244, 255, 0.9);
+      border: 1px solid rgba(175, 220, 255, 0.36);
+      border-radius: 999px;
+      padding: 13px 32px;
+      font-family: inherit;
+      font-size: 13px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.4s ease, border-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
+    }
+    #gateBtn:hover {
+      color: #fff;
+      border-color: rgba(155, 220, 255, 0.8);
+      transform: scale(1.03);
+    }
+
+    /* Cortina negra inicial con consola de escritura */
+    #intro {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      z-index: 30;
+      transition: opacity 1.4s ease;
+    }
+    #intro.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .boot-box {
+      width: min(92vw, 560px);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .terminal {
+      color: rgba(215, 236, 255, 0.88);
+      font-size: clamp(13px, 2vw, 15px);
+      line-height: 1.75;
+      letter-spacing: 0.04em;
+      white-space: pre-wrap;
+      min-height: 6.5em;
+    }
+    .terminal .dim { color: rgba(130, 175, 215, 0.65); }
+    .cursor {
+      display: inline-block;
+      width: 0.55em;
+      height: 1.05em;
+      vertical-align: -0.15em;
+      background: rgba(175, 224, 255, 0.9);
+      margin-left: 2px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    #startBtn {
+      align-self: flex-start;
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      background: transparent;
+      color: rgba(235, 244, 255, 0.88);
+      border: 1px solid rgba(175, 220, 255, 0.32);
+      border-radius: 999px;
+      padding: 12px 26px;
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.7s ease, transform 0.7s ease, border-color 0.3s ease, color 0.3s ease;
+    }
+    #startBtn.ready {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    #startBtn:hover {
+      color: #fff;
+      border-color: rgba(155, 220, 255, 0.75);
+    }
+
+    /* Capas ocultas hasta que termine el encendido */
+    .ui-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1.6s ease 1.4s;
+      z-index: 15;
+    }
+    .ui-layer.visible { opacity: 1; }
+
+    /* Consola silenciosa en esquina superior izquierda */
+    .corner-terminal {
+      position: absolute;
+      left: 3.5vw;
+      top: 3.5vh;
+      max-width: min(56vw, 440px);
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(6, 12, 22, 0.42);
+      border: 1px solid rgba(175, 215, 255, 0.14);
+      backdrop-filter: blur(6px);
+      color: rgba(226, 242, 255, 0.88);
+      font-size: clamp(11px, 1.35vw, 13px);
+      line-height: 1.65;
+      letter-spacing: 0.03em;
+      white-space: pre-wrap;
+      pointer-events: none;
+    }
+    .corner-terminal .dim { color: rgba(130, 175, 215, 0.65); }
+
+    .flowers {
+      position: absolute;
+      right: 4vw;
+      bottom: 11vh;
+      width: min(30vw, 340px);
+      height: auto;
+      object-fit: contain;
+      mix-blend-mode: screen;
+      filter: drop-shadow(0 12px 30px rgba(0, 0, 0, 0.65));
+      opacity: 0;
+      transform: translateY(16px) scale(0.97);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+      pointer-events: none;
+      cursor: pointer;
+    }
+    .flowers.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .notes-dock {
+      position: absolute;
+      left: 4vw;
+      bottom: 4vh;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .note-pill {
+      background: rgba(8, 15, 28, 0.62);
+      color: rgba(232, 243, 255, 0.88);
+      border: 1px solid rgba(175, 215, 255, 0.22);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+      transition: border-color 0.25s ease, background 0.25s ease;
+    }
+    .note-pill:hover, .note-pill.active {
+      border-color: rgba(165, 224, 255, 0.65);
+      background: rgba(18, 34, 58, 0.78);
+    }
+    .note-card {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(88vw, 440px);
+      padding: 24px 26px;
+      border-radius: 14px;
+      background: rgba(7, 13, 24, 0.9);
+      border: 1px solid rgba(180, 220, 255, 0.22);
+      color: #edf5ff;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+      display: none;
+      z-index: 40;
+      line-height: 1.6;
+      pointer-events: auto;
+    }
+    .note-card.open { display: block; }
+    .note-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #bae6fd; }
+    .note-card p { font-size: 14px; color: rgba(235, 245, 255, 0.9); }
+    .note-card .close {
+      margin-top: 16px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .note-card .close:hover {
+      background: rgba(165, 224, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div id="preIntro">
+    <button id="gateBtn" type="button">Inicio</button>
+  </div>
+
+  <div id="intro">
+    <div class="boot-box">
+      <div class="terminal" id="terminal"><span class="cursor"></span></div>
+      <button id="startBtn" type="button"> Dos meses 💘 </button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <canvas id="glcanvas"></canvas>
+  </div>
+
+  <div class="ui-layer" id="uiLayer">
+    <div class="corner-terminal" id="cornerTerminal"><span class="cursor"></span></div>
+
+    <div class="notes-dock">
+      <button class="note-pill" data-note="0" type="button">Mes 1</button>
+      <button class="note-pill" data-note="1" type="button">Mes 2</button>
+      <button class="note-pill" data-note="2" type="button">El Conocerte</button>
+      <button class="note-pill" id="flowersBtn" type="button">Unas flores para mi bella esposa</button>
+    </div>
+    <img class="flowers" id="flowersImg" src="flores.png" alt="Ramo" onerror="this.style.display='none'" />
+  </div>
+
+  <div class="note-card" id="noteCard" role="dialog" aria-modal="true">
+    <h3 id="noteTitle"></h3>
+    <p id="noteBody"></p>
+    <button class="close" id="closeNote" type="button">Cerrar</button>
+  </div>
+
+  <audio id="bgm" src="musica.mp3" loop preload="auto"></audio>
+
+  <script>
+    const canvas = document.getElementById("glcanvas");
+    const gl = canvas.getContext("webgl2", { antialias: true });
+    if (!gl) {
+      document.body.innerHTML = "<p style='color:#fff;padding:24px'>Tu navegador no soporta WebGL2.</p>";
+      throw new Error("WebGL2 not supported");
+    }
+
+    const vsSource = `#version 300 es
+    in vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+
+    const fsSource = `#version 300 es
+    precision highp float;
+
+    uniform vec2 u_res;
+    uniform float u_time;
+    uniform float u_reveal;
+    uniform vec2 u_pointer;
+    out vec4 fragColor;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float amp = 0.52;
+      mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+      for (int i = 0; i < 6; i++) {
+        v += amp * noise(p);
+        p = rot * p * 2.03 + vec2(13.7, 7.1);
+        amp *= 0.5;
+      }
+      return v;
+    }
+
+    float segDist(vec2 p, vec2 a, vec2 b, out float tProj) {
+      vec2 ab = b - a;
+      float l2 = dot(ab, ab);
+      tProj = clamp(dot(p - a, ab) / max(l2, 1e-5), 0.0, 1.0);
+      return length(p - (a + ab * tProj));
+    }
+
+    vec3 spectrum(float x) {
+      x = clamp(x, 0.0, 1.0);
+      vec3 c0 = vec3(0.20, 0.62, 0.90);
+      vec3 c1 = vec3(0.62, 0.28, 0.68);
+      vec3 c2 = vec3(0.16, 0.56, 0.52);
+      vec3 c3 = vec3(0.85, 0.90, 0.98);
+      vec3 col = mix(c0, c1, smoothstep(0.18, 0.62, x));
+      col = mix(col, c2, smoothstep(0.62, 0.95, x));
+      return mix(col, c3, pow(max(0.0, 1.0 - abs(x - 0.24) * 3.0), 2.0) * 0.32);
+    }
+
+    void main() {
+      vec2 uv = gl_FragCoord.xy / u_res;
+      float aspect = u_res.x / u_res.y;
+      vec2 parallax = (u_pointer - 0.5) * 0.035;
+      vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5) - parallax;
+
+      float cometGate = smoothstep(0.04, 0.55, u_reveal);
+      float starGate  = smoothstep(0.25, 0.78, u_reveal);
+      float skyGate   = smoothstep(0.42, 1.00, u_reveal);
+
+      vec3 skyTop = vec3(0.07, 0.11, 0.18);
+      vec3 skyMid = vec3(0.13, 0.21, 0.31);
+      vec3 skyLow = vec3(0.23, 0.36, 0.48);
+      vec3 sky = mix(skyLow, skyMid, smoothstep(0.0, 0.52, uv.y));
+      sky = mix(sky, skyTop, smoothstep(0.48, 1.0, uv.y)) * skyGate;
+
+      vec2 starGrid = uv * vec2(260.0 * aspect, 260.0);
+      vec2 sId = floor(starGrid);
+      vec2 sUv = fract(starGrid) - 0.5;
+      float sRnd = hash21(sId);
+      float starMask = step(0.986, sRnd);
+      float twinkle = 0.55 + 0.45 * sin(u_time * (1.2 + sRnd * 3.0) + sRnd * 62.8);
+      float starDot = smoothstep(0.28, 0.02, length(sUv)) * starMask * twinkle;
+      sky += vec3(0.75, 0.85, 0.98) * starDot * 0.72 * starGate;
+
+      float tFlow = fract(u_time * 0.035);
+      vec2 pStart = vec2(0.68 * aspect, 0.64);
+      vec2 pMid   = vec2(0.06 * aspect, 0.03);
+      vec2 pEnd   = vec2(-0.22 * aspect, -0.45);
+
+      float minD = 1e9;
+      float bestT = 0.0;
+      vec2 prevPt = pStart;
+      for (int i = 1; i <= 24; i++) {
+        float t = float(i) / 24.0;
+        float mt = 1.0 - t;
+        vec2 curPt = mt * mt * pStart + 2.0 * mt * t * pMid + t * t * pEnd;
+        curPt.x += sin(t * 3.14159) * 0.06;
+        float localT;
+        float d = segDist(p, prevPt, curPt, localT);
+        float tGlobal = (float(i - 1) + localT) / 24.0;
+        if (d < minD) { minD = d; bestT = tGlobal; }
+        prevPt = curPt;
+      }
+
+      vec2 bStart = pMid + vec2(0.02, -0.02);
+      vec2 bCtrl  = vec2(-0.04 * aspect, -0.23);
+      vec2 bEnd   = vec2(-0.01 * aspect, -0.42);
+      float minDB = 1e9;
+      vec2 prevB = bStart;
+      for (int i = 1; i <= 16; i++) {
+        float t = float(i) / 16.0;
+        float mt = 1.0 - t;
+        vec2 curB = mt * mt * bStart + 2.0 * mt * t * bCtrl + t * t * bEnd;
+        float tmp;
+        minDB = min(minDB, segDist(p, prevB, curB, tmp));
+        prevB = curB;
+      }
+
+      float trailFade = smoothstep(1.06, 0.68, bestT) * smoothstep(0.0, 0.08, bestT);
+      float widthScale = mix(0.46, 0.024, pow(bestT, 0.70));
+      float nDust = fbm(p * 12.0 + vec2(u_time * 0.04, -u_time * 0.03));
+      float nSoft = fbm(p * 5.0 - vec2(u_time * 0.018, u_time * 0.012));
+      float nStreak = fbm(vec2(p.x * 7.0, p.y * 20.0) + u_time * 0.05);
+
+      vec2 tangent = normalize(pEnd - pStart);
+      vec2 normal = vec2(-tangent.y, tangent.x);
+      float side = dot(p - pMid, normal);
+      float bandCoord = clamp(0.5 + side / max(widthScale * 1.65, 0.08), 0.0, 1.0);
+
+      float outerHalo = exp(-pow(minD / max(widthScale * (1.42 + 0.80 * nSoft), 0.08), 1.1)) * 0.24;
+      float plume = exp(-pow(minD / max(widthScale * (0.82 + 0.70 * nDust), 0.032), 1.2)) * 0.58;
+      float core = exp(-pow(minD / max(widthScale * 0.22 + 0.010, 0.012), 1.7)) * 0.42;
+      float sparkles = pow(noise(uv * vec2(380.0 * aspect, 380.0) + u_time * 0.22), 10.0) * (plume + outerHalo) * 1.15;
+
+      vec3 cometCol = spectrum(bandCoord + (nSoft - 0.5) * 0.26 + (nStreak - 0.5) * 0.14) * (plume + outerHalo);
+      cometCol += vec3(0.84, 0.92, 1.0) * core;
+      cometCol += vec3(0.80, 0.92, 1.0) * sparkles;
+      cometCol *= trailFade;
+
+      float branchGlow = exp(-minDB / 0.014) * 0.28 + exp(-minDB / 0.055) * 0.12;
+      cometCol += vec3(0.38, 0.70, 0.96) * branchGlow * smoothstep(0.0, 0.45, uv.y + 0.45);
+
+      float headPos = mix(0.96, 0.08, tFlow);
+      float headFlare = exp(-abs(bestT - headPos) * 18.0) * exp(-minD / 0.075) * 0.48;
+      cometCol += vec3(0.75, 0.90, 1.0) * headFlare;
+
+      cometCol = (cometCol / (1.0 + cometCol * 0.55)) * cometGate;
+
+      vec3 col = sky + cometCol;
+      for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float drift = u_time * (0.008 + fi * 0.005);
+        vec2 cUv = vec2(uv.x * (2.6 + fi * 1.1) * aspect * 0.5625 + drift, uv.y * (4.2 + fi * 1.5) - fi * 0.45);
+        float n = fbm(cUv + fbm(cUv * 1.8) * 0.35);
+
+        float baseY = mix(0.06, 0.92, fi / 3.0);
+        float bandMask = smoothstep(0.32, 0.0, abs(uv.y - baseY) / (0.24 + fi * 0.05));
+        float density = smoothstep(0.46, 0.74, n * (0.65 + 0.55 * bandMask));
+
+        vec3 cloudShadow = mix(vec3(0.09, 0.14, 0.22), vec3(0.16, 0.25, 0.35), uv.y);
+        vec3 cloudLit = mix(vec3(0.28, 0.42, 0.56), vec3(0.48, 0.62, 0.74), uv.y);
+
+        float cometLight = exp(-minD / 0.40) * 0.72;
+        vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.48, 0.78, n));
+        cloudCol += cometCol * cometLight * 0.28;
+
+        float alpha = density * (0.36 + 0.14 * fi) * (i == 3 ? 0.52 : 0.78) * skyGate;
+        col = mix(col, cloudCol, clamp(alpha, 0.0, 0.86));
+      }
+
+      float grain = (hash21(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.020;
+      col += grain * cometGate;
+      float vig = smoothstep(1.65, 0.45, length(p));
+      col *= mix(0.92, 1.03, vig);
+
+      fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    const locPos = gl.getAttribLocation(prog, "a_pos");
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "u_res");
+    const uTime = gl.getUniformLocation(prog, "u_time");
+    const uReveal = gl.getUniformLocation(prog, "u_reveal");
+    const uPointer = gl.getUniformLocation(prog, "u_pointer");
+
+    let pointer = [0.5, 0.5];
+    window.addEventListener("pointermove", (e) => {
+      pointer = [e.clientX / window.innerWidth, 1.0 - e.clientY / window.innerHeight];
+    });
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(canvas.clientWidth * dpr);
+      canvas.height = Math.round(canvas.clientHeight * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    let audioCtx = null;
+    async function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        await audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playKeyClick(isSpace = false) {
+      if (!audioCtx || audioCtx.state !== "running") return;
+      const now = audioCtx.currentTime;
+      const len = Math.floor(audioCtx.sampleRate * (isSpace ? 0.032 : 0.018));
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = isSpace ? 950 : 2150 + Math.random() * 650;
+      filter.Q.value = 2.2;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(isSpace ? 0.045 : 0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + (isSpace ? 0.032 : 0.018));
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+    }
+
+    function typeLines(targetEl, lineList, { withSound = true, onDone = null, startDelay = 450 } = {}) {
+      let lineIdx = 0;
+      let charIdx = 0;
+      let rendered = "";
+
+      function step() {
+        if (lineIdx >= lineList.length) {
+          if (onDone) onDone();
+          return;
+        }
+        const current = lineList[lineIdx];
+        if (charIdx === 0) {
+          rendered += `<span class="dim">${current.prefix}</span>`;
+        }
+        const ch = current.text[charIdx];
+        rendered += ch;
+        targetEl.innerHTML = `${rendered}<span class="cursor"></span>`;
+        if (withSound) playKeyClick(ch === " ");
+        charIdx++;
+
+        if (charIdx >= current.text.length) {
+          rendered += "\n";
+          lineIdx++;
+          charIdx = 0;
+          setTimeout(step, 340);
+        } else {
+          setTimeout(step, 42 + Math.random() * 48);
+        }
+      }
+      setTimeout(step, startDelay);
+    }
+
+    const lines = [
+      { prefix: "$ ", text: "Amar: hacer de un alma un cuerpo, hacer de un cuerpo un alma," },
+      { prefix: " ", text: "hacer un tú de una presencia." },
+      { prefix: " ", text: "— Octavio Paz, Carta de creencia" },
+    ];
+    const terminalEl = document.getElementById("terminal");
+    const startBtn = document.getElementById("startBtn");
+
+    const cornerLines = [
+      { prefix: " ", text: "Dos meses contigo, Sofi, algo increible" },
+      { prefix: " ", text: "Te amo muchisimo y eso nunca lo olvides " },
+      { prefix: " ", text: "Contigo todo es especial y hermoso siempre " },
+      { prefix: " ", text: "haces que mi corazon lata a 1000 por segundo" },
+      { prefix: " ", text: "Eres mi lugar seguro y la persona con la que " },
+      { prefix: " ", text: "quiero compartir mi vida " },
+      { prefix: " ", text: "Recuerda QUE TE AMOOOOOO MUCHO mi cafesito " },
+      { prefix: " ", text: "con horchata <3 " },
+    ];
+    const cornerTerminalEl = document.getElementById("cornerTerminal");
+    let cornerTyped = false;
+    let consoleStarted = false;
+
+    const preIntro = document.getElementById("preIntro");
+    const gateBtn = document.getElementById("gateBtn");
+    gateBtn.addEventListener("click", async () => {
+      if (consoleStarted) return;
+      consoleStarted = true;
+      await getAudioCtx();
+      preIntro.classList.add("done");
+      setTimeout(() => preIntro.remove(), 850);
+      typeLines(terminalEl, lines, {
+        withSound: true,
+        onDone: () => startBtn.classList.add("ready"),
+      });
+    });
+
+    let started = false;
+    let startWall = 0;
+    let simTime = 0;
+    let last = performance.now();
+
+    async function startFallbackChime() {
+      const ctx = await getAudioCtx();
+      if (!ctx) return;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.04, ctx.currentTime + 3.2);
+      gain.connect(ctx.destination);
+      [261.63, 392.0, 493.88].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        osc.start(ctx.currentTime + i * 0.25);
+      });
+    }
+
+    async function beginExperience() {
+      if (started) return;
+      started = true;
+      startWall = performance.now();
+      document.getElementById("intro").classList.add("done");
+      document.getElementById("uiLayer").classList.add("visible");
+
+      if (!cornerTyped) {
+        cornerTyped = true;
+        typeLines(cornerTerminalEl, cornerLines, { withSound: false, startDelay: 1200 });
+      }
+
+      const audio = document.getElementById("bgm");
+      audio.volume = 0.0;
+      try {
+        await audio.play();
+        let vol = 0.0;
+        const fade = setInterval(() => {
+          vol = Math.min(0.65, vol + 0.025);
+          audio.volume = vol;
+          if (vol >= 0.65) clearInterval(fade);
+        }, 120);
+      } catch (_) {
+        startFallbackChime();
+      }
+    }
+
+    startBtn.addEventListener("click", beginExperience);
+
+    const notes = [
+      { t: "Mes 1", b: "El inicio de todo lo que hoy amo, un bello 22 de octubre algo para recordar siempre, sin duda alguna lo mas hermoso que me ha pasado en el mundo" },
+      { t: "Mes 2", b: "El tiempo que hemos pasado juntos solo me ha demostrado como te amo mucho mas y tambien me ha demostrado el hecho de que quiero seguir compartiendo momentos contigo" },
+      { t: "El Conoocerte", b: "Fue lo mejor que me ha pasado, eres divertida icreible, creativa, amorosa sensible, sabes amar y hacer sentir amados a quienes amas, eres una persona muy valiosa y hermosa, por lo cual el conocerte fue lo mejor que me haya pasado." },
+    ];
+    const card = document.getElementById("noteCard");
+    const closeNoteBtn = document.getElementById("closeNote");
+
+    function closeNoteCard() {
+      card.classList.remove("open");
+      document.querySelectorAll(".note-pill[data-note]").forEach((p) => p.classList.remove("active"));
+    }
+
+    document.querySelectorAll(".note-pill[data-note]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.note);
+        const n = notes[idx];
+        document.getElementById("noteTitle").textContent = n.t;
+        document.getElementById("noteBody").textContent = n.b;
+        document.querySelectorAll(".note-pill[data-note]").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        card.classList.add("open");
+      });
+    });
+
+    closeNoteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeNoteCard();
+    });
+
+    card.addEventListener("click", (e) => {
+      e.stopPropagation();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!card.classList.contains("open")) return;
+      if (!card.contains(e.target) && !e.target.closest(".note-pill[data-note]")) {
+        closeNoteCard();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && card.classList.contains("open")) {
+        closeNoteCard();
+      }
+    });
+
+    const flowersBtn = document.getElementById("flowersBtn");
+    const flowersImg = document.getElementById("flowersImg");
+    flowersBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const shown = flowersImg.classList.toggle("show");
+      flowersBtn.classList.toggle("active", shown);
+    });
+    flowersImg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      flowersImg.classList.remove("show");
+      flowersBtn.classList.remove("active");
+    });
+
+    function render(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      if (started) simTime += dt;
+
+      const reveal = started ? Math.min(1.0, (now - startWall) / 5200.0) : 0.0;
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uTime, simTime);
+      gl.uniform1f(uReveal, reveal);
+      gl.uniform2f(uPointer, pointer[0], pointer[1]);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
